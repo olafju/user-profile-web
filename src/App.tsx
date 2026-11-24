@@ -20,13 +20,14 @@ import PlaceholderPage from './pages/PlaceholderPage/PlaceholderPage';
 import ProductsPage from './pages/ProductsPage/ProductsPage';
 import ProfilePage from './pages/ProfilePage/ProfilePage';
 import RegisterPage from './pages/RegisterPage/RegisterPage';
+import AdminRoute from './routing/AdminRoute';
 import ProtectedRoute from './routing/ProtectedRoute';
 import PublicOnlyRoute from './routing/PublicOnlyRoute';
 import useSession from './session/useSession';
 import type { ProductInput } from './types/product';
 
 function App() {
-  const { token, role, isAuthenticated, startSession, endSession } = useSession();
+  const { token, isAuthenticated, startSession, endSession } = useSession();
   const [currentProfile, setCurrentProfile] = useState<UserProfile | null>(
     null,
   );
@@ -223,13 +224,26 @@ function App() {
         path="/products"
         element={
           <ProductsPage
-            canManage={role === 'admin'}
             isLoggingOut={isLoggingOut}
-            onCreateProduct={role === 'admin' ? handleCreateProduct : undefined}
-            onUpdateProduct={role === 'admin' ? handleUpdateProduct : undefined}
-            onDeleteProduct={role === 'admin' ? handleDeleteProduct : undefined}
             onLogout={isAuthenticated ? handleLogout : undefined}
           />
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <AdminRoute>
+            <ProductsPage
+              title="Admin panel"
+              description="Manage the product catalogue."
+              canManage
+              isLoggingOut={isLoggingOut}
+              onCreateProduct={handleCreateProduct}
+              onUpdateProduct={handleUpdateProduct}
+              onDeleteProduct={handleDeleteProduct}
+              onLogout={handleLogout}
+            />
+          </AdminRoute>
         }
       />
       <Route

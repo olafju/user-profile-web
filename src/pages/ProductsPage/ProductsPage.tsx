@@ -10,6 +10,8 @@ import type { Product, ProductInput } from '../../types/product';
 import './ProductsPage.css';
 
 type ProductsPageProps = {
+  title?: string;
+  description?: string;
   canManage?: boolean;
   isLoggingOut?: boolean;
   onDeleteProduct?: (productId: string) => Promise<void>;
@@ -58,6 +60,8 @@ const getErrorMessage = (error: unknown) => {
 };
 
 function ProductsPage({
+  title = 'Products',
+  description = 'Browse products available in the catalogue.',
   canManage = false,
   isLoggingOut = false,
   onDeleteProduct,
@@ -239,8 +243,8 @@ function ProductsPage({
 
   return (
     <AppShell
-      title="Products"
-      description="Browse products available in the catalogue."
+      title={title}
+      description={description}
       isLoggingOut={isLoggingOut}
       onLogout={onLogout}
     >

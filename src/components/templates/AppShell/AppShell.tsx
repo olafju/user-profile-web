@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
+import useSession from '../../../session/useSession';
 import Button from '../../atoms/Button/Button';
 import Spinner from '../../atoms/Spinner/Spinner';
 import './AppShell.css';
@@ -48,6 +49,14 @@ function ProductIcon() {
   );
 }
 
+function AdminIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M12 3 5 6v5c0 4.5 2.8 8.4 7 10 4.2-1.6 7-5.5 7-10V6l-7-3Zm-3 9 2 2 4-4" />
+    </svg>
+  );
+}
+
 function SearchIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -77,6 +86,8 @@ function AppShell({
   isLoggingOut = false,
   onLogout,
 }: AppShellProps) {
+  const { role } = useSession();
+
   return (
     <div className="app-shell">
       <aside className="app-shell__sidebar">
@@ -104,6 +115,14 @@ function AppShell({
                 <span>Products</span>
               </NavLink>
             </li>
+            {role === 'admin' && (
+              <li>
+                <NavLink to="/admin" className={getNavigationClassName}>
+                  <AdminIcon />
+                  <span>Admin</span>
+                </NavLink>
+              </li>
+            )}
             <li>
               <NavLink to="/bar-2" className={getNavigationClassName}>
                 <PlaceholderIcon />

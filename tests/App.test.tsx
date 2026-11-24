@@ -160,8 +160,12 @@ describe('App', () => {
     renderApp();
     const user = await submitLogin();
     await user.click(
-      await screen.findByRole('link', { name: 'Products' }),
+      await screen.findByRole('link', { name: 'Admin' }),
     );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Admin panel' }),
+    ).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Name'), 'Coffee');
     await user.type(screen.getByLabelText('Description'), 'Arabica beans');
@@ -244,6 +248,43 @@ describe('App', () => {
     await submitLogin();
 
     expect(await screen.findByText('Bar 2 works')).toBeInTheDocument();
+  });
+
+  it('redirects a regular user away from the admin panel', async () => {
+    localStorage.setItem('user-profile-token', createToken('user'));
+    vi.mocked(getProfile).mockResolvedValue(profile);
+
+    renderApp('/admin');
+
+    await screen.findByDisplayValue(profile.displayName);
+    expect(
+      screen.getByRole('heading', { name: 'Profile' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Admin' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Add product' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('returns an administrator to the admin panel after logging in', async () => {
+    vi.mocked(login).mockResolvedValue({
+      token: createToken('admin'),
+      expiresAt: '2026-11-24T12:00:00.000Z',
+      user: profile,
+    });
+
+    renderApp('/admin');
+    await submitLogin();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Admin panel' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Admin' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Add product' }),
+    ).toBeInTheDocument();
   });
 
   it('restores the profile from a stored token', async () => {

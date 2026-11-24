@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getProducts } from '../../src/api/productApi';
 import ProductsPage from '../../src/pages/ProductsPage/ProductsPage';
+import SessionProvider from '../../src/session/SessionProvider';
 import type {
   ProductInput,
   ProductListResponse,
@@ -59,13 +60,15 @@ const renderProductsPage = (
 ) => {
   render(
     <MemoryRouter initialEntries={[options.initialPath ?? '/products']}>
-      <ProductsPage
-        canManage={options.canManage}
-        onCreateProduct={options.onCreateProduct}
-        onDeleteProduct={options.onDeleteProduct}
-        onUpdateProduct={options.onUpdateProduct}
-        onLogout={vi.fn()}
-      />
+      <SessionProvider>
+        <ProductsPage
+          canManage={options.canManage}
+          onCreateProduct={options.onCreateProduct}
+          onDeleteProduct={options.onDeleteProduct}
+          onUpdateProduct={options.onUpdateProduct}
+          onLogout={vi.fn()}
+        />
+      </SessionProvider>
       <LocationSearch />
     </MemoryRouter>,
   );
@@ -80,6 +83,7 @@ function LocationSearch() {
 describe('ProductsPage', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
     vi.mocked(getProducts).mockImplementation(({ page }) => {
       return Promise.resolve(page === 2 ? secondPage : firstPage);
     });
