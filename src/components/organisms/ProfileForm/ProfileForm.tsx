@@ -39,12 +39,14 @@ function ProfileForm({
   onRefresh,
 }: ProfileFormProps) {
   const isBusy = isSaving || isRefreshing;
-  const displayNameValidationError =
-    profile.displayName.trim().length > DISPLAY_NAME_MAX_LENGTH
+  const normalizedDisplayName = profile.displayName.trim();
+  const displayNameValidationError = !normalizedDisplayName
+    ? 'Display name is required.'
+    : profile.displayName.length > DISPLAY_NAME_MAX_LENGTH
       ? `Display name must be at most ${DISPLAY_NAME_MAX_LENGTH} characters.`
       : undefined;
   const bioValidationError =
-    profile.bio.trim().length > BIO_MAX_LENGTH
+    profile.bio.length > BIO_MAX_LENGTH
       ? `Bio must be at most ${BIO_MAX_LENGTH} characters.`
       : undefined;
   const displayNameError =

@@ -51,6 +51,17 @@ describe('ProfileForm', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('does not save an empty display name', async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderProfileForm({ displayName: '   ' });
+
+    expect(screen.getByText('Display name is required.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('does not save a bio longer than 280 characters', async () => {
     const user = userEvent.setup();
     const { onSave } = renderProfileForm({

@@ -29,7 +29,6 @@ const getErrorMessage = (error: unknown) => {
 const getProfileFieldErrors = (error: unknown): ProfileFieldErrors => {
   if (
     !(error instanceof ApiError) ||
-    error.status !== 422 ||
     !error.fields
   ) {
     return {};

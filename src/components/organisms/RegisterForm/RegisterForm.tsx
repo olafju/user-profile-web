@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import type { RegisterCredentials } from '../../../types/auth';
+import type {
+  RegisterCredentials,
+  RegisterFieldErrors,
+} from '../../../types/auth';
 import Button from '../../atoms/Button/Button';
 import Message from '../../atoms/Message/Message';
 import Spinner from '../../atoms/Spinner/Spinner';
@@ -10,14 +13,9 @@ import './RegisterForm.css';
 type RegisterFormProps = {
   isLoading?: boolean;
   submitError?: string;
+  fieldErrors?: RegisterFieldErrors;
+  onFieldChange?: (field: keyof RegisterFieldErrors) => void;
   onSubmit: (credentials: RegisterCredentials) => void;
-};
-
-type RegisterFormErrors = {
-  displayName?: string;
-  email?: string;
-  password?: string;
-  confirmPassword?: string;
 };
 
 const isValidEmail = (email: string) => {
@@ -34,7 +32,7 @@ const validateRegistration = (
   password: string,
   confirmPassword: string,
 ) => {
-  const errors: RegisterFormErrors = {};
+  const errors: RegisterFieldErrors = {};
   const trimmedDisplayName = displayName.trim();
   const trimmedEmail = email.trim();
   const passwordByteLength = getByteLength(password);
@@ -73,19 +71,23 @@ const validateRegistration = (
 function RegisterForm({
   isLoading = false,
   submitError,
+  fieldErrors,
+  onFieldChange,
   onSubmit,
 }: RegisterFormProps) {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<RegisterFormErrors>({});
+  const [validationErrors, setValidationErrors] =
+    useState<RegisterFieldErrors>({});
 
-  const clearFieldError = (field: keyof RegisterFormErrors) => {
-    setFieldErrors((currentErrors) => ({
+  const clearFieldError = (field: keyof RegisterFieldErrors) => {
+    setValidationErrors((currentErrors) => ({
       ...currentErrors,
       [field]: undefined,
     }));
+    onFieldChange?.(field);
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -101,7 +103,7 @@ function RegisterForm({
       password,
       confirmPassword,
     );
-    setFieldErrors(errors);
+    setValidationErrors(errors);
 
     if (Object.keys(errors).length > 0) {
       return;
@@ -131,7 +133,7 @@ function RegisterForm({
         placeholder="Enter your display name"
         disabled={isLoading}
         autoComplete="name"
-        error={fieldErrors.displayName}
+        error={validationErrors.displayName ?? fieldErrors?.displayName}
         onChange={(value) => {
           setDisplayName(value);
           clearFieldError('displayName');
@@ -146,7 +148,7 @@ function RegisterForm({
         placeholder="you@example.com"
         disabled={isLoading}
         autoComplete="email"
-        error={fieldErrors.email}
+        error={validationErrors.email ?? fieldErrors?.email}
         onChange={(value) => {
           setEmail(value);
           clearFieldError('email');
@@ -161,7 +163,7 @@ function RegisterForm({
         placeholder="At least 8 characters"
         disabled={isLoading}
         autoComplete="new-password"
-        error={fieldErrors.password}
+        error={validationErrors.password ?? fieldErrors?.password}
         onChange={(value) => {
           setPassword(value);
           clearFieldError('password');
@@ -177,7 +179,9 @@ function RegisterForm({
         placeholder="Repeat your password"
         disabled={isLoading}
         autoComplete="new-password"
-        error={fieldErrors.confirmPassword}
+        error={
+          validationErrors.confirmPassword ?? fieldErrors?.confirmPassword
+        }
         onChange={(value) => {
           setConfirmPassword(value);
           clearFieldError('confirmPassword');

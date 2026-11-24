@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import ApiError from '../../src/api/ApiError';
@@ -75,6 +75,36 @@ describe('ProductForm', () => {
       screen.queryByText('Product name is already in use.'),
     ).not.toBeInTheDocument();
     expect(screen.getByText('Price is invalid.')).toBeInTheDocument();
+  });
+
+  it('blocks another submission while the request is pending', async () => {
+    const user = userEvent.setup();
+    let finishRequest: (() => void) | undefined;
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRequest = resolve;
+        }),
+    );
+
+    render(<ProductForm onSubmit={onSubmit} />);
+
+    await user.type(screen.getByLabelText('Name'), 'Coffee');
+    await user.type(screen.getByLabelText('Price'), '49.99');
+    await user.type(screen.getByLabelText('Quantity'), '12');
+    await user.click(screen.getByRole('button', { name: 'Add product' }));
+
+    const pendingButton = screen.getByRole('button', {
+      name: 'Creating productCreating product...',
+    });
+    expect(pendingButton).toBeDisabled();
+
+    await user.click(pendingButton);
+    expect(onSubmit).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      finishRequest?.();
+    });
   });
 
   it('edits an existing product and supports cancelling', async () => {

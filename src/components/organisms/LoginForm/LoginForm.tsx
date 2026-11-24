@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import type { LoginCredentials } from '../../../types/auth';
+import type {
+  LoginCredentials,
+  LoginFieldErrors,
+} from '../../../types/auth';
 import Button from '../../atoms/Button/Button';
 import Message from '../../atoms/Message/Message';
 import Spinner from '../../atoms/Spinner/Spinner';
@@ -10,12 +13,9 @@ import './LoginForm.css';
 type LoginFormProps = {
   isLoading?: boolean;
   submitError?: string;
+  fieldErrors?: LoginFieldErrors;
+  onFieldChange?: (field: keyof LoginCredentials) => void;
   onSubmit: (credentials: LoginCredentials) => void;
-};
-
-type LoginFormErrors = {
-  email?: string;
-  password?: string;
 };
 
 const isValidEmail = (email: string) => {
@@ -23,40 +23,56 @@ const isValidEmail = (email: string) => {
 };
 
 const validateLogin = (email: string, password: string) => {
-  const errors: LoginFormErrors = {};
+  const errors: LoginFieldErrors = {};
+  const trimmedEmail = email.trim();
 
-  if (!email.trim()) {
+  if (!trimmedEmail) {
     errors.email = 'Email is required.';
-  } else if (!isValidEmail(email)) {
+  } else if (!isValidEmail(trimmedEmail)) {
     errors.email = 'Enter a valid email address.';
+  } else if (trimmedEmail.length > 254) {
+    errors.email = 'Email must be at most 254 characters.';
   }
 
   if (!password) {
     errors.password = 'Password is required.';
+  } else if (new TextEncoder().encode(password).length > 72) {
+    errors.password = 'Password must be at most 72 bytes.';
   }
 
   return errors;
 };
 
-function LoginForm({ isLoading = false, submitError, onSubmit }: LoginFormProps) {
+function LoginForm({
+  isLoading = false,
+  submitError,
+  fieldErrors,
+  onFieldChange,
+  onSubmit,
+}: LoginFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<LoginFormErrors>({});
+  const [validationErrors, setValidationErrors] =
+    useState<LoginFieldErrors>({});
+  const emailError = validationErrors.email ?? fieldErrors?.email;
+  const passwordError = validationErrors.password ?? fieldErrors?.password;
 
   const handleEmailChange = (value: string) => {
     setEmail(value);
-    setFieldErrors((currentErrors) => ({
+    setValidationErrors((currentErrors) => ({
       ...currentErrors,
       email: undefined,
     }));
+    onFieldChange?.('email');
   };
 
   const handlePasswordChange = (value: string) => {
     setPassword(value);
-    setFieldErrors((currentErrors) => ({
+    setValidationErrors((currentErrors) => ({
       ...currentErrors,
       password: undefined,
     }));
+    onFieldChange?.('password');
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -67,7 +83,7 @@ function LoginForm({ isLoading = false, submitError, onSubmit }: LoginFormProps)
     }
 
     const errors = validateLogin(email, password);
-    setFieldErrors(errors);
+    setValidationErrors(errors);
 
     if (Object.keys(errors).length > 0) {
       return;
@@ -93,7 +109,7 @@ function LoginForm({ isLoading = false, submitError, onSubmit }: LoginFormProps)
         placeholder="you@example.com"
         disabled={isLoading}
         autoComplete="email"
-        error={fieldErrors.email}
+        error={emailError}
         onChange={handleEmailChange}
       />
 
@@ -105,7 +121,7 @@ function LoginForm({ isLoading = false, submitError, onSubmit }: LoginFormProps)
         placeholder="Enter your password"
         disabled={isLoading}
         autoComplete="current-password"
-        error={fieldErrors.password}
+        error={passwordError}
         onChange={handlePasswordChange}
       />
 

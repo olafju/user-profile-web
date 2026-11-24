@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -200,6 +200,63 @@ describe('App', () => {
     expect(localStorage.getItem('user-profile-token')).toBe('access-token');
   });
 
+  it('shows login field errors without clearing credentials', async () => {
+    vi.mocked(login).mockRejectedValue(
+      new ApiError('Correct the highlighted fields.', 422, 'validation_failed', {
+        email: 'This email is not allowed.',
+        password: 'This password is not allowed.',
+      }),
+    );
+
+    renderApp();
+    const user = await submitLogin();
+
+    expect(await screen.findByText('This email is not allowed.')).toBeInTheDocument();
+    expect(screen.getByText('This password is not allowed.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveValue(profile.email);
+    expect(screen.getByLabelText('Password')).toHaveValue('secret123');
+
+    await user.type(screen.getByLabelText('Email'), 'x');
+
+    expect(screen.queryByText('This email is not allowed.')).not.toBeInTheDocument();
+    expect(screen.getByText('This password is not allowed.')).toBeInTheDocument();
+  });
+
+  it('prevents a second login request while the first one is pending', async () => {
+    let finishLogin: (() => void) | undefined;
+    vi.mocked(login).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishLogin = () =>
+            resolve({
+              token: 'access-token',
+              expiresAt: '2026-11-24T12:00:00.000Z',
+              user: profile,
+            });
+        }),
+    );
+
+    renderApp();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Email'), profile.email);
+    await user.type(screen.getByLabelText('Password'), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+
+    const pendingButton = screen.getByRole('button', {
+      name: 'Logging inLogging in...',
+    });
+    expect(pendingButton).toBeDisabled();
+    await user.click(pendingButton);
+    expect(login).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      finishLogin?.();
+    });
+    expect(
+      await screen.findByRole('heading', { name: 'Profile' }),
+    ).toBeInTheDocument();
+  });
+
   it('registers a new account without starting a session', async () => {
     vi.mocked(register).mockResolvedValue({
       message: 'Account created.',
@@ -230,6 +287,37 @@ describe('App', () => {
       ),
     ).toBeInTheDocument();
     expect(localStorage.getItem('user-profile-token')).toBeNull();
+  });
+
+  it('shows registration field errors without clearing entered data', async () => {
+    vi.mocked(register).mockRejectedValue(
+      new ApiError('Correct the highlighted fields.', 422, 'validation_failed', {
+        displayName: 'This display name is unavailable.',
+        email: 'This email is already registered.',
+      }),
+    );
+    const user = userEvent.setup();
+
+    renderApp('/register');
+    await user.type(screen.getByLabelText('Display name'), 'Existing User');
+    await user.type(screen.getByLabelText('Email'), 'existing@example.com');
+    await user.type(screen.getByLabelText('Password'), 'password123');
+    await user.type(screen.getByLabelText('Repeat password'), 'password123');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(
+      await screen.findByText('This display name is unavailable.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('This email is already registered.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Display name')).toHaveValue('Existing User');
+    expect(screen.getByLabelText('Email')).toHaveValue('existing@example.com');
+
+    await user.type(screen.getByLabelText('Display name'), ' 2');
+
+    expect(
+      screen.queryByText('This display name is unavailable.'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('This email is already registered.')).toBeInTheDocument();
   });
 
   it('returns to the protected page after logging in', async () => {
@@ -297,6 +385,30 @@ describe('App', () => {
       await screen.findByDisplayValue(profile.displayName),
     ).toBeInTheDocument();
     expect(getProfile).toHaveBeenCalledWith('stored-token');
+  });
+
+  it('shows a profile loading error and retries the request', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('user-profile-token', 'stored-token');
+    vi.mocked(getProfile)
+      .mockRejectedValueOnce(new Error('Unable to load the profile.'))
+      .mockResolvedValueOnce(profile);
+
+    renderApp('/profile');
+
+    expect(
+      screen.getByRole('status', { name: 'Loading profile' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText('Unable to load the profile.'),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(
+      await screen.findByDisplayValue(profile.displayName),
+    ).toBeInTheDocument();
+    expect(getProfile).toHaveBeenCalledTimes(2);
   });
 
   it('synchronizes the session when the page regains focus', async () => {
@@ -439,5 +551,27 @@ describe('App', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Your account has been deleted.')).toBeInTheDocument();
     expect(localStorage.getItem('user-profile-token')).toBeNull();
+  });
+
+  it('shows a delete-account password error without clearing the password', async () => {
+    vi.mocked(deleteAccount).mockRejectedValue(
+      new ApiError('Correct the highlighted fields.', 422, 'validation_failed', {
+        password: 'The password is invalid.',
+      }),
+    );
+    const user = await renderLoggedInApp();
+    const passwordInput = screen.getByLabelText('Current password');
+
+    await user.type(passwordInput, 'password123');
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: 'I understand that this action cannot be undone.',
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Delete account' }));
+
+    expect(await screen.findByText('The password is invalid.')).toBeInTheDocument();
+    expect(passwordInput).toHaveValue('password123');
+    await waitFor(() => expect(passwordInput).not.toBeDisabled());
   });
 });

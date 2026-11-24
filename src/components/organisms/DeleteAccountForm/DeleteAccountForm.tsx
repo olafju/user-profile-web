@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import ApiError from '../../../api/ApiError';
 import Button from '../../atoms/Button/Button';
 import Message from '../../atoms/Message/Message';
 import Spinner from '../../atoms/Spinner/Spinner';
@@ -54,6 +55,9 @@ function DeleteAccountForm({ onDelete }: DeleteAccountFormProps) {
     try {
       await onDelete(password);
     } catch (error: unknown) {
+      if (error instanceof ApiError && error.fields?.password) {
+        setPasswordError(error.fields.password);
+      }
       setSubmitError(getErrorMessage(error));
     } finally {
       setIsDeleting(false);
