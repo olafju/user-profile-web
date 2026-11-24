@@ -5,7 +5,7 @@ export type SessionContextValue = {
   token: string | null;
   role: UserRole | null;
   isAuthenticated: boolean;
-  startSession: (token: string) => void;
+  startSession: (token: string, refreshToken: string) => void;
   endSession: () => void;
 };
 

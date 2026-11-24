@@ -1,9 +1,18 @@
 import ApiError from './ApiError';
 import API_URL from './config';
+import {
+  clearStoredSession,
+  getStoredAccessToken,
+  getStoredRefreshToken,
+  storeSessionTokens,
+} from '../session/sessionTokenStorage';
+import type { RefreshResponse } from '../types/auth';
 
 type ApiRequestOptions = RequestInit & {
   token?: string;
 };
+
+let refreshPromise: Promise<string> | null = null;
 
 const isObject = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -119,11 +128,12 @@ const getResponseData = async <ResponseData>(response: Response) => {
   return responseText as ResponseData;
 };
 
-const apiRequest = async <ResponseData = unknown>(
+const sendRequest = async (
   path: string,
-  options: ApiRequestOptions = {},
-): Promise<ResponseData> => {
-  const { token, headers: customHeaders, ...requestOptions } = options;
+  options: RequestInit,
+  token?: string,
+) => {
+  const { headers: customHeaders, ...requestOptions } = options;
   const headers = new Headers(customHeaders);
 
   headers.set('Accept', 'application/json');
@@ -136,15 +146,90 @@ const apiRequest = async <ResponseData = unknown>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  let response: Response;
-
   try {
-    response = await fetch(getRequestUrl(path), {
+    return await fetch(getRequestUrl(path), {
       ...requestOptions,
       headers,
     });
   } catch {
     throw new ApiError('Backend is unavailable.');
+  }
+};
+
+const isRefreshResponse = (value: unknown): value is RefreshResponse => {
+  return (
+    isObject(value) &&
+    typeof value.token === 'string' &&
+    typeof value.expiresAt === 'string' &&
+    typeof value.refreshToken === 'string' &&
+    typeof value.refreshExpiresAt === 'string'
+  );
+};
+
+const requestNewAccessToken = async () => {
+  const refreshToken = getStoredRefreshToken();
+
+  if (!refreshToken) {
+    clearStoredSession();
+    throw new ApiError('Session expired. Log in again.', 401);
+  }
+
+  const response = await sendRequest('/api/auth/refresh', {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken }),
+  });
+
+  if (!response.ok) {
+    const error = await getApiError(response);
+
+    if (error.status === 400 || error.status === 401) {
+      clearStoredSession();
+    }
+
+    throw error;
+  }
+
+  const refreshedSession: unknown =
+    await getResponseData<unknown>(response);
+
+  if (!isRefreshResponse(refreshedSession)) {
+    clearStoredSession();
+    throw new ApiError('The refresh response is invalid.', 500);
+  }
+
+  storeSessionTokens(
+    refreshedSession.token,
+    refreshedSession.refreshToken,
+  );
+
+  return refreshedSession.token;
+};
+
+const refreshAccessToken = () => {
+  if (!refreshPromise) {
+    refreshPromise = requestNewAccessToken().finally(() => {
+      refreshPromise = null;
+    });
+  }
+
+  return refreshPromise;
+};
+
+const apiRequest = async <ResponseData = unknown>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<ResponseData> => {
+  const { token, ...requestOptions } = options;
+  let response = await sendRequest(path, requestOptions, token);
+
+  if (response.status === 401 && token) {
+    const storedAccessToken = getStoredAccessToken();
+    const replacementToken =
+      storedAccessToken && storedAccessToken !== token
+        ? storedAccessToken
+        : await refreshAccessToken();
+
+    response = await sendRequest(path, requestOptions, replacementToken);
   }
 
   if (!response.ok) {

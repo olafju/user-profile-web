@@ -22,7 +22,16 @@ export type RegisterFieldErrors = Partial<
 export type LoginResponse = {
   token: string;
   expiresAt: string;
+  refreshToken: string;
+  refreshExpiresAt: string;
   user: UserProfile;
+};
+
+export type RefreshResponse = {
+  token: string;
+  expiresAt: string;
+  refreshToken: string;
+  refreshExpiresAt: string;
 };
 
 export type RegisterResponse = {

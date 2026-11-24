@@ -78,6 +78,8 @@ const renderLoggedInApp = async () => {
   vi.mocked(login).mockResolvedValue({
     token: 'access-token',
     expiresAt: '2026-10-06T12:00:00.000Z',
+    refreshToken: 'refresh-token',
+    refreshExpiresAt: '2026-12-06T12:00:00.000Z',
     user: profile,
   });
 
@@ -154,6 +156,8 @@ describe('App', () => {
     vi.mocked(login).mockResolvedValue({
       token: adminToken,
       expiresAt: '2026-11-17T12:00:00.000Z',
+      refreshToken: 'refresh-token',
+      refreshExpiresAt: '2026-12-17T12:00:00.000Z',
       user: profile,
     });
 
@@ -198,6 +202,9 @@ describe('App', () => {
     ).toBeInTheDocument();
     expect(screen.getByDisplayValue(profile.displayName)).toBeInTheDocument();
     expect(localStorage.getItem('user-profile-token')).toBe('access-token');
+    expect(localStorage.getItem('user-profile-refresh-token')).toBe(
+      'refresh-token',
+    );
   });
 
   it('shows login field errors without clearing credentials', async () => {
@@ -231,6 +238,8 @@ describe('App', () => {
             resolve({
               token: 'access-token',
               expiresAt: '2026-11-24T12:00:00.000Z',
+              refreshToken: 'refresh-token',
+              refreshExpiresAt: '2026-12-24T12:00:00.000Z',
               user: profile,
             });
         }),
@@ -287,6 +296,7 @@ describe('App', () => {
       ),
     ).toBeInTheDocument();
     expect(localStorage.getItem('user-profile-token')).toBeNull();
+    expect(localStorage.getItem('user-profile-refresh-token')).toBeNull();
   });
 
   it('shows registration field errors without clearing entered data', async () => {
@@ -324,6 +334,8 @@ describe('App', () => {
     vi.mocked(login).mockResolvedValue({
       token: 'access-token',
       expiresAt: '2026-10-06T12:00:00.000Z',
+      refreshToken: 'refresh-token',
+      refreshExpiresAt: '2026-12-06T12:00:00.000Z',
       user: profile,
     });
 
@@ -360,6 +372,8 @@ describe('App', () => {
     vi.mocked(login).mockResolvedValue({
       token: createToken('admin'),
       expiresAt: '2026-11-24T12:00:00.000Z',
+      refreshToken: 'refresh-token',
+      refreshExpiresAt: '2026-12-24T12:00:00.000Z',
       user: profile,
     });
 
@@ -471,6 +485,7 @@ describe('App', () => {
       await screen.findByRole('heading', { name: 'Welcome back' }),
     ).toBeInTheDocument();
     expect(localStorage.getItem('user-profile-token')).toBeNull();
+    expect(localStorage.getItem('user-profile-refresh-token')).toBeNull();
   });
 
   it('shows profile field errors without clearing entered values', async () => {
@@ -525,6 +540,7 @@ describe('App', () => {
       await screen.findByRole('heading', { name: 'Welcome back' }),
     ).toBeInTheDocument();
     expect(localStorage.getItem('user-profile-token')).toBeNull();
+    expect(localStorage.getItem('user-profile-refresh-token')).toBeNull();
   });
 
   it('deletes the account and ends the session', async () => {
@@ -551,6 +567,7 @@ describe('App', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Your account has been deleted.')).toBeInTheDocument();
     expect(localStorage.getItem('user-profile-token')).toBeNull();
+    expect(localStorage.getItem('user-profile-refresh-token')).toBeNull();
   });
 
   it('shows a delete-account password error without clearing the password', async () => {

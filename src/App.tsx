@@ -79,7 +79,7 @@ function App() {
 
     setProfileLoadError(undefined);
     setCurrentProfile(response.user);
-    startSession(response.token);
+    startSession(response.token, response.refreshToken);
     setAuthNotice(undefined);
   };
 
