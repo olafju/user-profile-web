@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { getProducts } from '../../api/productApi';
-import Button from '../../components/atoms/Button/Button';
-import Message from '../../components/atoms/Message/Message';
-import Spinner from '../../components/atoms/Spinner/Spinner';
-import ProductForm from '../../components/organisms/ProductForm/ProductForm';
-import AppShell from '../../components/templates/AppShell/AppShell';
-import type { Product, ProductInput } from '../../types/product';
-import './ProductsPage.css';
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { getProducts } from "../../api/productApi";
+import Button from "../../components/atoms/Button/Button";
+import Message from "../../components/atoms/Message/Message";
+import Spinner from "../../components/atoms/Spinner/Spinner";
+import ProductForm from "../../components/organisms/ProductForm/ProductForm";
+import AppShell from "../../components/templates/AppShell/AppShell";
+import type { Product, ProductInput } from "../../types/product";
+import "./ProductsPage.css";
 
 type ProductsPageProps = {
   title?: string;
@@ -16,17 +16,16 @@ type ProductsPageProps = {
   isLoggingOut?: boolean;
   onDeleteProduct?: (productId: string) => Promise<void>;
   onCreateProduct?: (product: ProductInput) => Promise<void>;
-  onUpdateProduct?: (
-    productId: string,
-    product: ProductInput,
-  ) => Promise<void>;
+  onUpdateProduct?: (productId: string, product: ProductInput) => Promise<void>;
   onLogout?: () => void;
 };
 
 type ProductsLoadState = {
   page: number | null;
+  query: string;
   attempt: number;
   products: Product[];
+  sort: string;
   total: number;
   errorMessage?: string;
 };
@@ -38,12 +37,53 @@ type ActionNotice = {
 
 const productsPerPage = 10;
 
-const priceFormatter = new Intl.NumberFormat('pl-PL', {
-  style: 'currency',
-  currency: 'PLN',
+const sortOptions = [
+  {
+    value: "addedAt-desc",
+    label: "Newest first",
+    sortBy: "addedAt",
+    order: "desc",
+  },
+  {
+    value: "addedAt-asc",
+    label: "Oldest first",
+    sortBy: "addedAt",
+    order: "asc",
+  },
+  { value: "name-asc", label: "Name: A to Z", sortBy: "name", order: "asc" },
+  { value: "name-desc", label: "Name: Z to A", sortBy: "name", order: "desc" },
+  {
+    value: "price-asc",
+    label: "Price: Low to high",
+    sortBy: "price",
+    order: "asc",
+  },
+  {
+    value: "price-desc",
+    label: "Price: High to low",
+    sortBy: "price",
+    order: "desc",
+  },
+  {
+    value: "quantity-asc",
+    label: "Quantity: Low to high",
+    sortBy: "quantity",
+    order: "asc",
+  },
+  {
+    value: "quantity-desc",
+    label: "Quantity: High to low",
+    sortBy: "quantity",
+    order: "desc",
+  },
+] as const;
+
+const priceFormatter = new Intl.NumberFormat("pl-PL", {
+  style: "currency",
+  currency: "PLN",
 });
 
-const dateFormatter = new Intl.DateTimeFormat('pl-PL');
+const dateFormatter = new Intl.DateTimeFormat("pl-PL");
 
 const getPageNumber = (value: string | null) => {
   const pageNumber = Number(value);
@@ -56,12 +96,12 @@ const getErrorMessage = (error: unknown) => {
     return error.message;
   }
 
-  return 'Unable to load products. Try again.';
+  return "Unable to load products. Try again.";
 };
 
 function ProductsPage({
-  title = 'Products',
-  description = 'Browse products available in the catalogue.',
+  title = "Products",
+  description = "Browse products available in the catalogue.",
   canManage = false,
   isLoggingOut = false,
   onDeleteProduct,
@@ -70,7 +110,22 @@ function ProductsPage({
   onLogout,
 }: ProductsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedPage = getPageNumber(searchParams.get('page'));
+
+  const requestedPage = getPageNumber(searchParams.get("page"));
+  const requestedSort = searchParams.get("sort");
+
+  const selectedSort =
+    sortOptions.find((option) => option.value === requestedSort) ??
+    sortOptions[0];
+  const urlQuery = (searchParams.get("q") ?? "").trim();
+
+  const [searchInput, setSearchInput] = useState(urlQuery);
+  const [previousUrlQuery, setPreviousUrlQuery] = useState(urlQuery);
+
+  if (previousUrlQuery !== urlQuery) {
+    setPreviousUrlQuery(urlQuery);
+    setSearchInput(urlQuery);
+  }
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
@@ -79,12 +134,18 @@ function ProductsPage({
   const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
   const [loadState, setLoadState] = useState<ProductsLoadState>({
     page: null,
+    query: "",
     attempt: 0,
     products: [],
     total: 0,
+    sort: "addedAt-desc",
   });
+
   const isLoading =
-    loadState.page !== requestedPage || loadState.attempt !== loadAttempt;
+    loadState.page !== requestedPage ||
+    loadState.query !== urlQuery ||
+    loadState.sort !== selectedSort.value ||
+    loadState.attempt !== loadAttempt;
   const products = loadState.products;
   const total = loadState.total;
   const errorMessage = isLoading ? undefined : loadState.errorMessage;
@@ -92,11 +153,44 @@ function ProductsPage({
   const currentPage = Math.min(requestedPage, totalPages);
 
   useEffect(() => {
+    const nextQuery = searchInput.trim();
+
+    if (nextQuery === urlQuery) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setSearchParams((currentParams) => {
+        const nextParams = new URLSearchParams(currentParams);
+
+        if (nextQuery) {
+          nextParams.set("q", nextQuery);
+        } else {
+          nextParams.delete("q");
+        }
+
+        nextParams.delete("page");
+
+        return nextParams;
+      });
+    }, 300);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [searchInput, urlQuery, setSearchParams]);
+
+  useEffect(() => {
     const controller = new AbortController();
 
     getProducts({
       page: requestedPage,
       limit: productsPerPage,
+      ...(urlQuery ? { search: urlQuery } : {}),
+      ...(selectedSort.value === "addedAt-desc"
+        ? {}
+        : {
+            sortBy: selectedSort.sortBy,
+            order: selectedSort.order,
+          }),
       signal: controller.signal,
     })
       .then((response) => {
@@ -106,8 +200,10 @@ function ProductsPage({
 
         setLoadState({
           page: requestedPage,
+          query: urlQuery,
           attempt: loadAttempt,
           products: response.items,
+          sort: selectedSort.value,
           total: response.total,
         });
       })
@@ -115,16 +211,18 @@ function ProductsPage({
         if (!controller.signal.aborted) {
           setLoadState({
             page: requestedPage,
+            query: urlQuery,
             attempt: loadAttempt,
             products: [],
             total: 0,
+            sort: selectedSort.value,
             errorMessage: getErrorMessage(error),
           });
         }
       });
 
     return () => controller.abort();
-  }, [loadAttempt, requestedPage]);
+  }, [loadAttempt, requestedPage, urlQuery, selectedSort]);
 
   useEffect(() => {
     if (isLoading || errorMessage || requestedPage === currentPage) {
@@ -136,22 +234,16 @@ function ProductsPage({
         const nextSearchParams = new URLSearchParams(currentSearchParams);
 
         if (currentPage === 1) {
-          nextSearchParams.delete('page');
+          nextSearchParams.delete("page");
         } else {
-          nextSearchParams.set('page', String(currentPage));
+          nextSearchParams.set("page", String(currentPage));
         }
 
         return nextSearchParams;
       },
       { replace: true },
     );
-  }, [
-    currentPage,
-    errorMessage,
-    isLoading,
-    requestedPage,
-    setSearchParams,
-  ]);
+  }, [currentPage, errorMessage, isLoading, requestedPage, setSearchParams]);
 
   useEffect(() => {
     if (!actionNotice) {
@@ -177,12 +269,28 @@ function ProductsPage({
       const nextSearchParams = new URLSearchParams(currentSearchParams);
 
       if (nextPage === 1) {
-        nextSearchParams.delete('page');
+        nextSearchParams.delete("page");
       } else {
-        nextSearchParams.set('page', String(nextPage));
+        nextSearchParams.set("page", String(nextPage));
       }
 
       return nextSearchParams;
+    });
+  };
+
+  const handleSortChange = (nextSort: string) => {
+    setSearchParams((currentParams) => {
+      const nextParams = new URLSearchParams(currentParams);
+
+      if (nextSort === "addedAt-desc") {
+        nextParams.delete("sort");
+      } else {
+        nextParams.set("sort", nextSort);
+      }
+
+      nextParams.delete("page");
+
+      return nextParams;
     });
   };
 
@@ -197,7 +305,7 @@ function ProductsPage({
 
     await onCreateProduct(product);
     setLoadAttempt((currentAttempt) => currentAttempt + 1);
-    showActionNotice('Product created successfully.');
+    showActionNotice("Product created successfully.");
   };
 
   const handleUpdateProduct = async (product: ProductInput) => {
@@ -208,7 +316,7 @@ function ProductsPage({
     await onUpdateProduct(editingProduct.id, product);
     setLoadAttempt((currentAttempt) => currentAttempt + 1);
     setEditingProduct(null);
-    showActionNotice('Product updated successfully.');
+    showActionNotice("Product updated successfully.");
   };
 
   const handleDeleteProduct = async () => {
@@ -223,12 +331,12 @@ function ProductsPage({
       await onDeleteProduct(productToDelete.id);
       setProductToDelete(null);
       setLoadAttempt((currentAttempt) => currentAttempt + 1);
-      showActionNotice('Product deleted successfully.');
+      showActionNotice("Product deleted successfully.");
     } catch (error: unknown) {
       setDeleteError(
         error instanceof Error && error.message
           ? error.message
-          : 'Unable to delete the product. Try again.',
+          : "Unable to delete the product. Try again.",
       );
     } finally {
       setIsDeleting(false);
@@ -236,9 +344,9 @@ function ProductsPage({
   };
 
   const productCountLabel = isLoading
-    ? 'Loading...'
+    ? "Loading..."
     : errorMessage
-      ? 'Unavailable'
+      ? "Unavailable"
       : `${total} products`;
 
   return (
@@ -260,6 +368,36 @@ function ProductsPage({
           </div>
           <span>{productCountLabel}</span>
         </header>
+
+        <div className="products-page__filters">
+          <div className="products-page__filter">
+            <label htmlFor="products-search">Search products</label>
+
+            <input
+              id="products-search"
+              type="search"
+              placeholder="Search products..."
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+          </div>
+
+          <div className="products-page__filter">
+            <label htmlFor="products-sort">Sort by</label>
+
+            <select
+              id="products-sort"
+              value={selectedSort.value}
+              onChange={(event) => handleSortChange(event.target.value)}
+            >
+              {sortOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
         {actionNotice && (
           <div
@@ -323,7 +461,7 @@ function ProductsPage({
                 onClick={handleDeleteProduct}
               >
                 {isDeleting && <Spinner label="Deleting product" />}
-                {isDeleting ? 'Deleting...' : 'Confirm deletion'}
+                {isDeleting ? "Deleting..." : "Confirm deletion"}
               </Button>
               <Button
                 variant="secondary"
@@ -376,16 +514,14 @@ function ProductsPage({
                         <span
                           className={`products-page__quantity${
                             product.quantity === 0
-                              ? ' products-page__quantity--empty'
-                              : ''
+                              ? " products-page__quantity--empty"
+                              : ""
                           }`}
                         >
                           {product.quantity}
                         </span>
                       </td>
-                      <td>
-                        {dateFormatter.format(new Date(product.addedAt))}
-                      </td>
+                      <td>{dateFormatter.format(new Date(product.addedAt))}</td>
                       {canManage && (
                         <td>
                           <div className="products-page__actions">

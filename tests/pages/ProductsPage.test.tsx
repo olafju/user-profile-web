@@ -266,4 +266,54 @@ describe('ProductsPage', () => {
       screen.queryByRole('navigation', { name: 'Product pages' }),
     ).not.toBeInTheDocument();
   });
+
+  it("loads products using the search query from URL", async () => {
+    renderProductsPage({
+      initialPath: "/products?q=mouse",
+    });
+
+    expect(
+      screen.getByRole("searchbox", { name: "Search products" }),
+    ).toHaveValue("mouse");
+
+    await screen.findByText("Wireless Mouse");
+
+    expect(getProducts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 1,
+        search: "mouse",
+      }),
+    );
+  });
+
+  it("updates search query and resets pagination", async () => {
+    const user = userEvent.setup();
+
+    renderProductsPage({
+      initialPath: "/products?page=2",
+    });
+
+    await screen.findByText("Cable Organizer");
+
+    const searchInput = screen.getByRole("searchbox", {
+      name: "Search products",
+    });
+
+    await user.type(searchInput, "mouse");
+
+    await waitFor(() => {
+      expect(getProducts).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: 1,
+          search: "mouse",
+        }),
+      );
+    });
+
+    expect(screen.getByTestId("location-search")).toHaveTextContent("q=mouse");
+
+    expect(screen.getByTestId("location-search")).not.toHaveTextContent(
+      "page=2",
+    );
+  });
 });
